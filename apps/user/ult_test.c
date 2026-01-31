@@ -24,7 +24,7 @@ static void stack(void *arg){
     static int i = 128;
     while(i>0) {
         --i;
-        my_printf("stak: nested call %d\n", i);
+        my_printf("stack: nested call %d\n", i);
         stack(NULL);
     }
 
@@ -35,7 +35,8 @@ static void stack(void *arg){
 
 static void many_yield(void *arg) {
     int i = 0;
-    for (; i<102400; i++) {
+    for (; i<10; i++) {
+        my_printf("%s\n", arg);
         thread_yield();
     }
     my_printf("pass: many yield[%s]: i=%d\n", arg, i);

@@ -14,6 +14,10 @@ typedef struct node_t {
     void *item;
 } node_t;
 
+void node_init(node_t *node) {
+    node->next = (void *)0;
+    node->item = (void *)0;
+}
 
 typedef struct queue_t {
     struct node_t *head;
@@ -30,20 +34,39 @@ void queue_init(queue_t *q) {
 /* add the "item" to the tail of the queue "q".
  * note: you should wrap the "item" in a "node_t"*/
 void enqueue(queue_t *q, void *item) {
-    /* [lab2-ex3]
-     * TODO: your code here
-     */
+    struct node_t *node = malloc(sizeof(struct node_t));
+    node_init(node);
 
+    node->item = item;
+
+    if (q->head == NULL) {
+        q->head = node;
+        q->tail = node;
+    } else {
+        q->tail->next = node;
+        q->tail = q->tail->next;
+    }
 }
 
 /* remove and return the item at the front of the queue "q".
  * note: you should free memory allocated by enqueue.
  */
 void *dequeue(queue_t *q) {
-    /* [lab2-ex3]
-     * TODO: your code here
-     */
+    if (q->head == NULL) {
+        return NULL;
+    }
 
-    return NULL;
+    struct node_t *top = q->head;
 
+    if (q->head->next == NULL) {
+        queue_init(q);
+    } else {
+        q->head = q->head->next;
+    }
+
+    void *item = top->item;
+
+    free(top);
+
+    return item;
 }
