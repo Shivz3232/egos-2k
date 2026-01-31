@@ -23,33 +23,11 @@ void thread_create();
 void thread_yield();
 void thread_exit();
 
-#define THREAD_READY 0
-#define THREAD_RUNNING 1
-#define THREAD_TERMINATED 2
-
 struct thread {
-    int id;
-    int status;
     void (*f)(void *);
     void *arg;
-    void *sp;
-    int pc;
-    void *registers;
-
-    unsigned int stack_size;
-    void *stack_start;  // Higher memory address.
-    void *stack_end;    // Lower memory address.
-};
-
-struct thread_main {
-    int id;
-    int status;
-    int (*f)(int, void **);
-    int arg1;
-    void **arg2;
-    void *sp;
-    int pc;
-    void *registers;
+    void *sp;           // Higher memory address
+    void *stack_end;    // Lower memory address
 };
 
 /** For use in tcb_main. **/
@@ -60,23 +38,15 @@ void thread_queue_init(void);
 void enqueue_thread(struct thread *);
 struct thread *dequeue_thread(void);
 
-void terminated_threads_queue_init(void);
-void enqueue_terminated_thread(struct thread *);
-struct thread *dequeue_terminated_thread(void);
-
 // Queue
 int thread_queue_size;
 struct queue_t *thread_queue;
 
-int terminated_threads_queue_size;
-struct queue_t *terminated_threads_queue;
-
-// TCB of the main thread.
-// ID of the main thread will be 0.
-struct thread_main *tcb_main;
-
 // TCB of the currently running thread.
 struct thread *tcb_current;
+
+// TCB of the thread to be cleaned up
+struct thread *thread_to_cleanup = NULL;
 
 struct thread *tcb_init() {
     struct thread *tcb = malloc(sizeof(struct thread));
@@ -84,23 +54,16 @@ struct thread *tcb_init() {
         FATAL("tcb_init: Failed to malloc struct thread");
     }
 
-    tcb->id = 0;
-    tcb->status = THREAD_READY;
     tcb->f = NULL;
     tcb->arg = NULL;
     tcb->sp = NULL;
-    tcb->pc = 0;
-    tcb->registers = NULL;
-
-    tcb->stack_size = 0;
-    tcb->stack_start = NULL;
     tcb->stack_end = NULL;
 
     return tcb;
 }
 
 void tcb_destroy(struct thread *tcb) {
-    if (tcb == NULL ) {
+    if (tcb == NULL) {
         FATAL("tcb_destroy: NULL tcb provided");
     }
 
@@ -109,34 +72,10 @@ void tcb_destroy(struct thread *tcb) {
     free(tcb);
 }
 
-void tcb_main_init() {
-    struct thread_main *tcb = malloc(sizeof(struct thread_main));
-    if (tcb == NULL) {
-        FATAL("tcb_main_init: Failed to malloc struct thread_main");
-    }
-
-    tcb->id = 0;
-    tcb->status = THREAD_RUNNING;
-    tcb->f = &main;
-
-    // @TODO: Figure out a way to save the arguments of main
-    tcb->arg1 = 0;
-    tcb->arg2 = NULL;
-
-    tcb->sp = NULL;
-    tcb->pc = 0;
-    tcb->registers = NULL;
-
-    tcb_main = tcb;
-}
-
 void thread_init() {
     thread_queue_init();
-    terminated_threads_queue_init();
 
-    tcb_main_init();
-
-    tcb_current = NULL;
+    tcb_current = tcb_init();
 }
 
 void thread_create(void (*f)(void *), void *arg, unsigned int stack_size) {
@@ -155,7 +94,6 @@ void thread_create(void (*f)(void *), void *arg, unsigned int stack_size) {
     /*
     * Assign primary properties.
     */
-    tcb_new->id = thread_queue_size + 1;
     tcb_new->f = f;
     tcb_new->arg = arg;
 
@@ -166,83 +104,55 @@ void thread_create(void (*f)(void *), void *arg, unsigned int stack_size) {
     }
 
     tcb_new->sp = tmp + stack_size;
-
-    /*
-    * Assign debug properties.
-    */
-    tcb_new->stack_size = stack_size;
-    tcb_new->stack_start = tcb_new->sp;
     tcb_new->stack_end = tmp;
 
-    /*
-    * Swap current thread with the new thread;
-    */
-    void **old_sp;
-    if (tcb_current == NULL) { // When thread_create is invoked by the main thread;
-        old_sp = &tcb_main->sp;
-    }
-    // When thread_create is invoked by another thread.
-    // No test case exists, i.e., thread_create is always invoked by the main thread.
-    else {
-        old_sp = &tcb_current->sp;
-        enqueue_thread(tcb_current);
-    }
+    struct thread *tcb_old = tcb_current;
+
+    enqueue_thread(tcb_old);
     tcb_current = tcb_new;
 
-    ctx_start(old_sp, tcb_current->sp);
+    ctx_start(&(tcb_old->sp), tcb_current->sp);
 }
 
 void ctx_entry(void) {
-    if (tcb_current == NULL) {
-        FATAL("ctx_entry: tcb_current is NULL!");
-    }
-
     (*(tcb_current->f))(tcb_current->arg);
 
-    struct thread* tcb_old = tcb_current;
-    tcb_current = NULL;
-
-    enqueue_terminated_thread(tcb_old);
-
-    ctx_switch(&tcb_old->sp, tcb_main->sp);
+    thread_exit();
 }
 
 void thread_yield() {
-    if (tcb_current == NULL) {
-        FATAL("thread_yield: thread_yield invoked by the main thread");
-    }
-
-    /* Step 1: Add current thread to the queue */
-    enqueue_thread(tcb_current);
-
-    /* Step 2: Choose new thread */
-    struct thread *tcb_new = dequeue_thread();
-
-    /* Step 3: Swap current thread with the new thread */
-    struct thread *tcb_old = tcb_current;
-    tcb_current = tcb_new;
-    if (tcb_old->id == tcb_current->id) { // If there were no other threads
+    if (thread_queue_size == 0) {
         return;
-    } else {
-        ctx_switch(&(tcb_old->sp), tcb_current->sp);
     }
+
+    struct thread *old = tcb_current;
+    struct thread *next = dequeue_thread();
+
+    enqueue_thread(old);
+    tcb_current = next;
+
+    ctx_switch(&old->sp, next->sp);
 }
 
 void thread_exit() {
-    struct thread* t;
-    // int count = 0;
-    while ((t = dequeue_thread()) != NULL) {
-        // count++;
-        tcb_destroy(t);
+    if (thread_to_cleanup != NULL) {
+        tcb_destroy(thread_to_cleanup);
+        thread_to_cleanup = NULL;
     }
-    // printf("thread_exit: Destroyed %d queued threads\n", count);
 
-    // count = 0;
-    while ((t = dequeue_terminated_thread()) != NULL) {
-        // count++;
-        tcb_destroy(t);
+    struct thread *exiting = tcb_current;
+
+    struct thread *next = dequeue_thread();
+
+    if (next == NULL) {
+        exit(0);
     }
-    // printf("thread_exit: Destroyed %d terminated threads\n", count);
+
+    thread_to_cleanup = exiting;
+
+    tcb_current = next;
+
+    ctx_switch(&exiting->sp, next->sp);
 }
 
 void thread_queue_init() {
@@ -261,10 +171,6 @@ void enqueue_thread(struct thread * tcb) {
         FATAL("enqueue_thread: Received NULL tcb");
     }
 
-    if (tcb->id == 0) {
-        INFO("enqueue_thread: enqueuing main thread");
-    }
-
     enqueue(thread_queue, tcb);
     thread_queue_size++;
 }
@@ -276,39 +182,6 @@ struct thread *dequeue_thread() {
 
     struct thread *tcb = (struct thread *) dequeue(thread_queue);
     thread_queue_size--;
-
-    return tcb;
-}
-
-void terminated_threads_queue_init() {
-    terminated_threads_queue_size = 0;
-
-    terminated_threads_queue = malloc(sizeof(struct queue_t));
-    if (terminated_threads_queue == NULL) {
-        FATAL("terminated_threads_queue_init: Failed to malloc struct queue_t");
-    }
-
-    queue_init(terminated_threads_queue);
-}
-
-void enqueue_terminated_thread(struct thread * tcb) {
-    if (tcb == NULL) {
-        FATAL("enqueue_terminated_thread: Received NULL tcb");
-    }
-
-    tcb->id = -1;
-
-    enqueue(terminated_threads_queue, tcb);
-    terminated_threads_queue_size++;
-}
-
-struct thread *dequeue_terminated_thread() {
-    if (terminated_threads_queue_size == 0) {
-        return NULL;
-    }
-
-    struct thread *tcb = (struct thread *) dequeue(terminated_threads_queue);
-    terminated_threads_queue_size--;
 
     return tcb;
 }
