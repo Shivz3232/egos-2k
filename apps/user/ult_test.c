@@ -35,8 +35,7 @@ static void stack(void *arg){
 
 static void many_yield(void *arg) {
     int i = 0;
-    for (; i<10; i++) {
-        my_printf("%s\n", arg);
+    for (; i<10240; i++) {
         thread_yield();
     }
     my_printf("pass: many yield[%s]: i=%d\n", arg, i);
