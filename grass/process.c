@@ -68,8 +68,7 @@ void proc_free(int pid) {
                 proc_set[i].status != PROC_UNUSED) {
                 earth->mmu_free(proc_set[i].pid);
                 proc_set[i].status = PROC_UNUSED;
-                if (pid >= 0)
-                    proc_on_stop(proc_set[i].pid); // notify scheduler
+                proc_on_stop(proc_set[i].pid); // notify scheduler
             }
     }
 }
