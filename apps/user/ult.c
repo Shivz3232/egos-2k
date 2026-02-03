@@ -80,27 +80,23 @@ void thread_init() {
 
 void thread_create(void (*f)(void *), void *arg, unsigned int stack_size) {
     if (f == NULL) {
-        INFO("thread_create: Received NULL function pointer!");
-        exit(0);
+        FATAL("thread_create: Received NULL function pointer!");
     }
 
     if (stack_size == 0) {
-        INFO("thread_create: Receved a stack size of 0!");
-        exit(0);
+        FATAL("thread_create: Receved a stack size of 0!");
     }
 
     struct thread *tcb_new = tcb_init();
 
-    /*
-    * Assign primary properties.
-    */
     tcb_new->f = f;
     tcb_new->arg = arg;
 
     void *tmp = malloc(stack_size);
     if (tmp == NULL) {
-        INFO("thread_create: Failed to malloc stack size");
-        exit(0);
+        free(tcb_new);
+
+        FATAL("thread_create: Failed to malloc stack size");
     }
 
     tcb_new->sp = tmp + stack_size;

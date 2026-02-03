@@ -15,6 +15,10 @@ typedef struct node_t {
 } node_t;
 
 void node_init(node_t *node) {
+    if (node == NULL) {
+        FATAL("node_init: received null node_t ptr");
+    }
+
     node->next = (void *)0;
     node->item = (void *)0;
 }
@@ -27,6 +31,10 @@ typedef struct queue_t {
 
 /* initialize queue head and tail */
 void queue_init(queue_t *q) {
+    if (q == NULL) {
+        FATAL("queue_init: received null queue_t ptr");
+    }
+
     q->head = (void *)0;
     q->tail = (void *)0;
 }
@@ -34,7 +42,15 @@ void queue_init(queue_t *q) {
 /* add the "item" to the tail of the queue "q".
  * note: you should wrap the "item" in a "node_t"*/
 void enqueue(queue_t *q, void *item) {
+    if (q == NULL) {
+        FATAL("enqueue: received null queue_t ptr");
+    }
+
     struct node_t *node = malloc(sizeof(struct node_t));
+    if (node == NULL) {
+        FATAL("enqueue: failed to malloc node_t");
+    }
+
     node_init(node);
 
     node->item = item;
@@ -52,6 +68,10 @@ void enqueue(queue_t *q, void *item) {
  * note: you should free memory allocated by enqueue.
  */
 void *dequeue(queue_t *q) {
+    if (q == NULL) {
+        FATAL("dequeue: received null queue_t");
+    }
+
     if (q->head == NULL) {
         return NULL;
     }
