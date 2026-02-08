@@ -4,13 +4,27 @@
 
 #define USER_PID_START 5
 
+static int priorities = 3;
+
+static struct process* currently_running;
+
+enum process_priority {
+    HIGH,
+    MEDIUM,
+    LOW
+};
+
+static struct queue_t **queues;
 
 /* [lab3-ex3]
  * initialize MLFQ data structures */
 static void mlfq_init() {
-    /* TODO: your code here*/
+    queues = malloc(sizeof(struct queue_t*) * 3);
 
-    FATAL("mlfq_init() is not implemented");
+    for (int i = 0; i < priorities; i++) {
+        queues[i] = malloc(sizeof(struct queue_t));
+        queue_init(queues[i]);
+    }
 }
 
 
@@ -37,25 +51,106 @@ static void mlfq_init() {
  *     `proc_set` for code robustness.
  */
 int mlfq() {
-    /* TODO: your code here */
+    for (int i = 0; i < priorities; i++) {
+        for (int j = 0; j < queues[i]->count; j++) {
+            struct process* p = dequeue(queues[i]);
 
-    FATAL("mlfq() is not implemented");
-    return -1;
+            if (p->status == PROC_READY || p->status == PROC_RUNNABLE) {
+                if (currently_running != NULL) {
+                    INFO("switcing currently running from %d to %d", currently_running->pid, p->pid);
+                } else {
+                    INFO("switcing currently running from NULL to %d", p->pid);
+                }
+                currently_running = p;
+                return p->pid;
+            }
+
+            enqueue(queues[i], p);
+        }
+    }
+
+    if (currently_running->status == PROC_RUNNING) {
+        return currently_running->pid;
+    }
+
+    return 0;
 }
 
+static void enqueue_process(int, enum process_priority);
+static void display_queues();
+static void display_pid(void *);
+static void rm_process(int pid);
 
 /* [lab3-ex3]
  * TODO: Update the MLFQ-related information for pid. */
-void mlfq_update(int pid, enum state_transition tran, int time_units) {
+void mlfq_update(int pid, enum state_transition tran, float time_units) {
     // initalize MLFQ; first called by proc_sys before schedule()
     static int initialized = 0;
     if (!initialized) {
         mlfq_init();
+        currently_running = &proc_set[pid2idx(pid)];
         initialized++;
+        return;
     }
 
     /* TODO: your code here */
+    if (tran == PROC_ON_ARRIVE) {
+        enqueue_process(pid, HIGH);
+    } else if (tran == PROC_ON_STOP) {
+        if (pid == currently_running->pid) {
+            FATAL("mlfq_update: PROC_ON_STOP for currenlty running process");
+        }
 
+        rm_process(pid);
+        return;
+    } else if (tran == PROC_ON_SCHED_IN) {
+        return;
+    } else if (tran == PROC_ON_SCHED_OUT) {
+        if (currently_running != NULL && currently_running->pid != pid) {
+            INFO("mlfq_update: warning scheduled out process (%d) other than the currently running (%d)", currently_running->pid);
+        }
 
+        if (pid < USER_PID_START) {
+            enqueue_process(pid, HIGH);
+        } else if (time_units < 1) {
+            enqueue_process(pid, HIGH);
+        } else if (time_units < 2) {
+            enqueue_process(pid, MEDIUM);
+        } else {
+            enqueue_process(pid, LOW);
+        }
+    } else {
+        FATAL("mlfq_update: Received unhandled state transition");
+    }
+}
 
+static void enqueue_process(int pid, enum process_priority priority) {
+    struct process *p = &proc_set[pid2idx(pid)];
+
+    if (p->status == PROC_UNUSED) {
+        INFO("enqueue_process: warning: enqueuing process in status PROC_UNUSED");
+    }
+
+    enqueue(queues[priority], p);
+}
+
+static void rm_process(int pid) {
+    int idx = pid2idx(pid);
+
+    for (int i = 0; i < priorities; i++) {
+        if (try_rm_item(queues[i], &proc_set[idx]) == 1) break;
+    }
+}
+
+static void display_queues() {
+    for (int i = 0; i < priorities; i++) {
+        printf("[");
+        dump_queue(queues[i], &display_pid);
+        printf("]\n");
+    }
+    printf("\n");
+}
+
+static void display_pid(void *item) {
+    printf("%d, ", ((struct process*)item)->pid);
 }

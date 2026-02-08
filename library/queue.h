@@ -24,6 +24,7 @@ void node_init(node_t *node) {
 }
 
 typedef struct queue_t {
+    int count;
     struct node_t *head;
     struct node_t *tail;
 } queue_t;
@@ -35,6 +36,7 @@ void queue_init(queue_t *q) {
         FATAL("queue_init: received null queue_t ptr");
     }
 
+    q->count = 0;
     q->head = (void *)0;
     q->tail = (void *)0;
 }
@@ -62,6 +64,8 @@ void enqueue(queue_t *q, void *item) {
         q->tail->next = node;
         q->tail = q->tail->next;
     }
+
+    q->count++;
 }
 
 /* remove and return the item at the front of the queue "q".
@@ -88,6 +92,8 @@ void *dequeue(queue_t *q) {
 
     free(top);
 
+    q->count--;
+
     return item;
 }
 
@@ -102,10 +108,38 @@ int in_queue(queue_t *q, void *target) {
 }
 
 // try to remove the "target" from the queue "q",
-// but the target may or may not in the queue.
+// but the target may or may not be in the queue.
 int try_rm_item(queue_t *q, void *target) {
-    /* TODO: your code here */
-    return 0;
+    if (target == NULL) {
+        FATAL("try_rm_item: provided NULL target");
+    }
+
+    if (q == NULL) {
+        FATAL("try_rm_item: provided NULL queue pointer");
+    }
+
+    if (q->head == NULL) {
+        return 0;
+    }
+
+    struct node_t *prev = NULL;
+    struct node_t *cur = q->head;
+
+    for (; cur != NULL && cur->item != target; prev = cur, cur = cur->next) continue;
+
+    if (cur == NULL) {
+        return 0;
+    }
+
+    if (prev == NULL) {
+        q->head = q->head->next;
+    } else {
+        prev->next = cur->next;
+    }
+
+    q->count--;
+
+    return 1;
 }
 
 // remove the "target" from the queue "q",
@@ -115,6 +149,16 @@ void rm_item(queue_t *q, void *target) {
 }
 
 // print the queue with whatever information you think is useful
-void dump_queue(queue_t *q) {
-    /* TODO: your code here */
+void dump_queue(queue_t *q, void (*consumer)(void *)) {
+    if (q == NULL) {
+        FATAL("dump_queue: provided NULL queue pointer");
+    }
+
+    if (consumer == NULL) {
+        FATAL("dump_queue: provided NULL consumer pointer");
+    }
+
+    for (struct node_t *cur = q->head; cur != NULL; cur = cur->next) {
+        (*consumer)(cur->item);
+    }
 }
