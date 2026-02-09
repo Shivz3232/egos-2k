@@ -4,10 +4,9 @@
 
 #define USER_PID_START 5
 
-static int priorities = 3;
-
 static struct process* currently_running;
 
+static int priorities = 3;
 enum process_priority {
     HIGH,
     MEDIUM,
@@ -57,17 +56,19 @@ static void mlfq_init() {
  *     `proc_set` for code robustness.
  */
 int mlfq() {
+    int currently_running_queue = -1;
+
     for (int i = 0; i < priorities; i++) {
         for (int j = 0; j < queues[i]->count; j++) {
             struct process* p = dequeue(queues[i]);
 
-            if (p->status == PROC_READY || p->status == PROC_RUNNABLE) {
-                if (currently_running != NULL) {
-                    INFO("switcing currently running from %d to %d", currently_running->pid, p->pid);
-                } else {
-                    INFO("switcing currently running from NULL to %d", p->pid);
-                }
+            if (currently_running != NULL && currently_running->pid == p->pid) {
+                enqueue(queues[i], p);
+                currently_running_queue = i;
+                continue;
+            }
 
+            if (p->status == PROC_READY || p->status == PROC_RUNNABLE) {
                 currently_running = p;
                 return p->pid;
             }
@@ -76,7 +77,13 @@ int mlfq() {
         }
     }
 
-    if (currently_running->status == PROC_RUNNING) {
+    if (currently_running->status == PROC_RUNNING || currently_running->status == PROC_RUNNABLE) {
+        if (currently_running_queue != -1) {
+            if (try_rm_item(queues[currently_running_queue], currently_running) != 1) {
+                INFO("mlfq: warning, failed to remove currently running from queue");
+            }
+        }
+
         return currently_running->pid;
     }
 
@@ -109,7 +116,7 @@ void mlfq_update(int pid, enum state_transition tran, int time_units) {
         return;
     } else if (tran == PROC_ON_SCHED_OUT) {
         if (currently_running != NULL && currently_running->pid != pid) {
-            INFO("mlfq_update: warning scheduled out process (%d) other than the currently running (%d)", currently_running->pid);
+            FATAL("mlfq_update: cannot schedule out process (%d) other than the currently running (%d)", currently_running->pid);
         }
 
         if (pid < USER_PID_START) {

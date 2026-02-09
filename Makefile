@@ -5,7 +5,7 @@
 # [lab2]: compile with ult
 ENABLE_ULT ?= 1
 # [lab3]: TODO: change "NAIVE" to "MLFQ"
-SCHEDULER=NAIVE
+SCHEDULER=MLFQ
 
 
 QEMU        = qemu-system-riscv32
