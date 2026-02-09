@@ -14,6 +14,10 @@
 #include <stdlib.h>
 #include <stdarg.h>
 
+char* lltoa(long long, char*, int);
+char* ulltoa(unsigned long long, char*, int);
+void reverse(char*, int);
+
 void format_to_str(char* out, const char* fmt, va_list args) {
     for (out[0] = 0; *fmt != '\0'; fmt++) {
         if (*fmt != '%') {
@@ -26,6 +30,26 @@ void format_to_str(char* out, const char* fmt, va_list args) {
                 itoa(va_arg(args, int), out + strlen(out), 10);
             } else if (*fmt == 'x') {
                 itoa(va_arg(args, int), out + strlen(out), 16);
+            } else if (*fmt == 'c') {
+                size_t len = strlen(out);
+                out[len] = va_arg(args, int);
+                out[len + 1] = '\0';
+            } else if (*fmt == 'u') {
+                utoa(va_arg(args, uint), out + strlen(out), 10);
+            } else if (*fmt == 'p') {
+                char tmp[10];
+                itoa(va_arg(args, uint), tmp, 16);
+                strcat(out, "0x");
+                strcat(out, tmp);
+            } else if (*fmt == 'l' && *(fmt + 1) == 'l' && *(fmt + 2) == 'd') {
+                lltoa(va_arg(args, long long), out + strlen(out), 10);
+                fmt += 2;
+            } else if (*fmt == 'l' && *(fmt + 1) == 'l' && *(fmt + 2) == 'u') {
+                ulltoa(va_arg(args, unsigned long long), out + strlen(out), 10);
+                fmt += 2;
+            } else if (*fmt == 'l' && *(fmt + 1) == 'l' && *(fmt + 2) == 'x') {
+                ulltoa(va_arg(args, unsigned long long), out + strlen(out), 16);
+                fmt += 2;
             } else if (*fmt == '%') {   // print '%'
                 size_t len = strlen(out);
                 out[len] = '%';
@@ -102,4 +126,66 @@ int SUCCESS(const char* format, ...) {
 
 int CRITICAL(const char* format, ...) {
     LOG("\x1B[1;33m[CRITICAL] ", "\x1B[1;0m\n\r") /* \x1B[1;33m means yellow. */
+}
+
+char* lltoa(long long value, char* str, int base) {
+    int i = 0;
+    int isNegative = 0;
+
+    if (value == 0) {
+        str[i++] = '0';
+        str[i] = '\0';
+        return str;
+    }
+
+    if (value < 0 && base == 10) {
+        isNegative = 1;
+        value = -value;
+    }
+
+    while (value != 0) {
+        int rem = value % base;
+        str[i++] = (rem > 9) ? (rem - 10) + 'a' : rem + '0';
+        value /= base;
+    }
+
+    if (isNegative == 1) {
+        str[i++] = '-';
+    }
+
+    str[i] = '\0';
+
+    reverse(str, i);
+
+    return str;
+}
+
+char* ulltoa(unsigned long long value, char* str, int base) {
+    int i = 0;
+
+    if (value == 0) {
+        str[i++] = '0';
+        str[i] = '\0';
+        return str;
+    }
+
+    while (value != 0) {
+        int rem = value % base;
+        str[i++] = (rem > 9) ? (rem - 10) + 'a' : rem + '0';
+        value /= base;
+    }
+
+    str[i] = '\0';
+
+    reverse(str, i);
+
+    return str;
+}
+
+void reverse(char str[], int length) {
+    for (int start = 0, end = length - 1; start < end; end--, start++) {
+        char temp = str[start];
+        str[start] = str[end];
+        str[end] = temp;
+    }
 }

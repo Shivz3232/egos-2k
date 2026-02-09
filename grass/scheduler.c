@@ -118,25 +118,25 @@ void proc_yield() {
 //
 // Total Bytes: 64
 //
-// ----------------------------
-// Bytes        | Stored Value
-// ----------------------------
-// 1    -   8   | Arrival Time
-// 9    -   16  | Stop Time
-// 17   -   24  | Last Scheduled In
-// 25   -   32  | Total CPU Time
-// 33   -   40  | Response Time
-// 64           | Scheduled Count
-// ----------------------------
+// ---------------------------------------------------------
+// Bytes        | Stored Value      | schd_attr.longlongs[i]
+// ---------------------------------------------------------
+// 1    -   8   | Arrival Time      | 0
+// 9    -   16  | Stop Time         | 1
+// 17   -   24  | Last Scheduled In | 2
+// 25   -   32  | Total CPU Time    | 3
+// 33   -   40  | Response Time     | 4
+// 64           | Scheduled Count   | -
+// ---------------------------------------------------------
 void proc_on_arrive(int pid) {
     int proc_idx = pid2idx(pid);
 
     for (int i = 0; i < 16; i++) {
+
         proc_set[proc_idx].schd_attr.ints[i] = 0;
     }
 
     proc_set[proc_idx].schd_attr.longlongs[0] = earth->gettime();
-    proc_set[proc_idx].schd_attr.ints[15] = 0;
 
 #ifdef MLFQ
     mlfq_update(pid, PROC_ON_ARRIVE, 0);
@@ -151,7 +151,7 @@ void proc_on_sched_in(int pid) {
     proc_set[proc_idx].schd_attr.ints[15]++;
 
     if (proc_set[proc_idx].schd_attr.longlongs[4] == 0) {
-        proc_set[proc_idx].schd_attr.longlongs[4] == earth->gettime() - proc_set[proc_idx].schd_attr.longlongs[0];
+        proc_set[proc_idx].schd_attr.longlongs[4] = earth->gettime() - proc_set[proc_idx].schd_attr.longlongs[0];
     }
 
 #ifdef MLFQ
@@ -164,10 +164,14 @@ static float cpu_runtime(int pid);
 void proc_on_sched_out(int pid) {
     int proc_idx = pid2idx(pid);
 
-    proc_set[proc_idx].schd_attr.longlongs[3] = earth->gettime() - proc_set[proc_idx].schd_attr.longlongs[2];
+    proc_set[proc_idx].schd_attr.longlongs[3] += earth->gettime() - proc_set[proc_idx].schd_attr.longlongs[2];
+
+    // if (pid > 4) {
+    //     printf("cpu_time: %d\n", (int)(((double)proc_set[pid2idx(pid)].schd_attr.longlongs[3]) / QUANTUM));
+    // }
 
 #ifdef MLFQ
-    mlfq_update(pid, PROC_ON_SCHED_OUT, cpu_runtime(pid));
+    mlfq_update(pid, PROC_ON_SCHED_OUT, (int)cpu_runtime(pid));
 #endif
 }
 

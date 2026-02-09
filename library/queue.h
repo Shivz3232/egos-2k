@@ -80,19 +80,18 @@ void *dequeue(queue_t *q) {
         return NULL;
     }
 
-    struct node_t *top = q->head;
-
-    if (q->head->next == NULL) {
-        queue_init(q);
-    } else {
-        q->head = q->head->next;
-    }
-
+    node_t *top = q->head;
     void *item = top->item;
 
-    free(top);
+    q->head = top->next;
+
+    if (q->head == NULL) {
+        q->tail = NULL;
+    }
 
     q->count--;
+
+    free(top);
 
     return item;
 }
@@ -137,7 +136,13 @@ int try_rm_item(queue_t *q, void *target) {
         prev->next = cur->next;
     }
 
+    if (cur == q->tail) {
+        q->tail = prev;
+    }
+
     q->count--;
+
+    free(cur);
 
     return 1;
 }

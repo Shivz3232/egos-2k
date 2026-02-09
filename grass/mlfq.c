@@ -16,6 +16,12 @@ enum process_priority {
 
 static struct queue_t **queues;
 
+// Helper Functions
+static void enqueue_process(int, enum process_priority);
+static void display_queues();
+static void display_pid(void *);
+static void rm_process(int pid);
+
 /* [lab3-ex3]
  * initialize MLFQ data structures */
 static void mlfq_init() {
@@ -61,6 +67,7 @@ int mlfq() {
                 } else {
                     INFO("switcing currently running from NULL to %d", p->pid);
                 }
+
                 currently_running = p;
                 return p->pid;
             }
@@ -76,14 +83,9 @@ int mlfq() {
     return 0;
 }
 
-static void enqueue_process(int, enum process_priority);
-static void display_queues();
-static void display_pid(void *);
-static void rm_process(int pid);
-
 /* [lab3-ex3]
  * TODO: Update the MLFQ-related information for pid. */
-void mlfq_update(int pid, enum state_transition tran, float time_units) {
+void mlfq_update(int pid, enum state_transition tran, int time_units) {
     // initalize MLFQ; first called by proc_sys before schedule()
     static int initialized = 0;
     if (!initialized) {
@@ -146,7 +148,7 @@ static void display_queues() {
     for (int i = 0; i < priorities; i++) {
         printf("[");
         dump_queue(queues[i], &display_pid);
-        printf("]\n");
+        printf("] size: %d\n", queues[i]->count);
     }
     printf("\n");
 }
