@@ -128,15 +128,22 @@ void proc_yield() {
 // 33   -   40  | Response Time     | 4
 // 64           | Scheduled Count   | -
 // ---------------------------------------------------------
+#define arrival_time    schd_attr.longlongs[0]
+#define stop_time       schd_attr.longlongs[1]
+#define last_schd_in    schd_attr.longlongs[2]
+#define total_cpu_time  schd_attr.longlongs[3]
+#define response_time   schd_attr.longlongs[4]
+#define schd_count      schd_attr.ints[15]
+
 void proc_on_arrive(int pid) {
     int proc_idx = pid2idx(pid);
 
     for (int i = 0; i < 16; i++) {
-
         proc_set[proc_idx].schd_attr.ints[i] = 0;
     }
 
-    proc_set[proc_idx].schd_attr.longlongs[0] = earth->gettime();
+    proc_set[proc_idx].response_time = -1;
+    proc_set[proc_idx].arrival_time = earth->gettime();
 
 #ifdef MLFQ
     mlfq_update(pid, PROC_ON_ARRIVE, 0);
@@ -147,11 +154,13 @@ void proc_on_arrive(int pid) {
 void proc_on_sched_in(int pid) {
     int proc_idx = pid2idx(pid);
 
-    proc_set[proc_idx].schd_attr.longlongs[2] = earth->gettime();
-    proc_set[proc_idx].schd_attr.ints[15]++;
+    unsigned long long now = earth->gettime();
 
-    if (proc_set[proc_idx].schd_attr.longlongs[4] == 0) {
-        proc_set[proc_idx].schd_attr.longlongs[4] = earth->gettime() - proc_set[proc_idx].schd_attr.longlongs[0];
+    proc_set[proc_idx].last_schd_in = now;
+    proc_set[proc_idx].schd_count++;
+
+    if (proc_set[proc_idx].response_time == -1) {
+        proc_set[proc_idx].response_time = now - proc_set[proc_idx].arrival_time;
     }
 
 #ifdef MLFQ
@@ -164,11 +173,7 @@ static float cpu_runtime(int pid);
 void proc_on_sched_out(int pid) {
     int proc_idx = pid2idx(pid);
 
-    proc_set[proc_idx].schd_attr.longlongs[3] += earth->gettime() - proc_set[proc_idx].schd_attr.longlongs[2];
-
-    // if (pid > 4) {
-    //     printf("cpu_time: %d\n", (int)(((double)proc_set[pid2idx(pid)].schd_attr.longlongs[3]) / QUANTUM));
-    // }
+    proc_set[proc_idx].total_cpu_time += earth->gettime() - proc_set[proc_idx].last_schd_in;
 
 #ifdef MLFQ
     mlfq_update(pid, PROC_ON_SCHED_OUT, (int)cpu_runtime(pid));
@@ -184,7 +189,7 @@ static float resp_time(int pid);
 static int yield_num(int pid);
 
 void proc_on_stop(int pid) {
-    proc_set[pid2idx(pid)].schd_attr.longlongs[1] = earth->gettime();
+    proc_set[pid2idx(pid)].stop_time = earth->gettime();
 
 #ifdef MLFQ
     mlfq_update(pid, PROC_ON_STOP, 0);
@@ -209,25 +214,19 @@ void proc_on_stop(int pid) {
  */
 
 static float tar_time(int pid) {
-    double end_time = (double)proc_set[pid2idx(pid)].schd_attr.longlongs[1];
-    double start_time = (double)proc_set[pid2idx(pid)].schd_attr.longlongs[0];
+    int idx = pid2idx(pid);
 
-    return (end_time - start_time) / QUANTUM;
+    return ((double)(proc_set[idx].stop_time - proc_set[idx].arrival_time)) / QUANTUM;
 }
 
 static float resp_time(int pid) {
-    int proc_idx = pid2idx(pid);
-
-    // double arrival_time = (double)proc_set[proc_idx].schd_attr.longlongs[0];
-    double response_time = (double)proc_set[proc_idx].schd_attr.longlongs[4];
-
-    return (response_time) / QUANTUM;
+    return ((double)proc_set[pid2idx(pid)].response_time) / QUANTUM;
 }
 
 static int yield_num(int pid) {
-    return proc_set[pid2idx(pid)].schd_attr.ints[15];
+    return proc_set[pid2idx(pid)].schd_count;
 }
 
 static float cpu_runtime(int pid) {
-    return ((double)proc_set[pid2idx(pid)].schd_attr.longlongs[3]) / QUANTUM;
+    return ((double)proc_set[pid2idx(pid)].total_cpu_time) / QUANTUM;
 }
