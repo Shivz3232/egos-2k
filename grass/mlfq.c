@@ -17,9 +17,11 @@ static struct queue_t **queues;
 
 // Helper Functions
 static void enqueue_process(int, enum process_priority);
+static void rm_process(int pid);
+
+// Debug functions
 static void display_queues();
 static void display_pid(void *);
-static void rm_process(int pid);
 
 /* [lab3-ex3]
  * initialize MLFQ data structures */
@@ -60,8 +62,9 @@ int mlfq() {
 
     for (int i = 0; i < priorities; i++) {
         for (int j = 0; j < queues[i]->count; j++) {
-            struct process* p = dequeue(queues[i]);
+            struct process *p = dequeue(queues[i]);
 
+            // Skip the currently running process
             if (currently_running != NULL && currently_running->pid == p->pid) {
                 enqueue(queues[i], p);
                 currently_running_queue = i;
@@ -78,6 +81,7 @@ int mlfq() {
     }
 
     if (currently_running->status == PROC_RUNNING || currently_running->status == PROC_RUNNABLE) {
+        // If returning currently running, remove it from the queue
         if (currently_running_queue != -1) {
             if (try_rm_item(queues[currently_running_queue], currently_running) != 1) {
                 INFO("mlfq: warning, failed to remove currently running from queue");
