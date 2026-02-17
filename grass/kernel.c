@@ -53,6 +53,7 @@ void kernel_entry() {
 #define INTR_ID_SOFT_M  3
 #define INTR_ID_TIMER   7
 #define EXCP_ID_ECALL_U 8
+#define EXCP_ID_ECALL_S 9
 #define EXCP_ID_ECALL_M 11
 
 static void excp_entry(uint id) {
@@ -70,7 +71,34 @@ static void excp_entry(uint id) {
      */
 
     /* TODO: your code here */
-    FATAL("excp_entry: kernel got exception %d", id);
+    if (id == EXCP_ID_ECALL_M || id == EXCP_ID_ECALL_U || id == EXCP_ID_ECALL_S) {
+        /* Copy the system call arguments from user space to the kernel. */
+        uint syscall_paddr = earth->mmu_translate(curr_pid, SYSCALL_ARG);
+        memcpy(&proc_set[curr_proc_idx].syscall,
+               (void*)syscall_paddr,
+               sizeof(struct syscall));
+        proc_set[curr_proc_idx].syscall.status = PENDING;
+
+        // Advance mepc
+        proc_set[curr_proc_idx].mepc += 4;
+
+        proc_set_pending(curr_pid);
+        proc_try_syscall(&proc_set[curr_proc_idx]);
+
+        proc_yield();
+    } else {
+        char c;
+        if (curr_pid >= GPID_USER_START &&
+            !earth->tty_input_empty() &&
+            (earth->tty_read(&c), c == 0x03))
+        {
+            INFO("process %d killed by exception", curr_pid);
+            proc_set[curr_proc_idx].mepc = (uint) (APPS_ENTRY + 0xC);
+            return;
+        }
+
+        FATAL("excp_entry: kernel got exception %d", id);
+    }
 }
 
 static void intr_entry(uint id) {
@@ -103,10 +131,10 @@ static void intr_entry(uint id) {
         proc_set_pending(curr_pid);
         proc_try_syscall(&proc_set[curr_proc_idx]);
         proc_yield();
+
         return;
 #endif
     } else {
         FATAL("intr_entry: kernel got interrupt %d", id);
     }
 }
-

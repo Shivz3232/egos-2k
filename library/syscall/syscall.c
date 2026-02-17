@@ -18,10 +18,7 @@ static inline void trap() {
 
     while(sc->status == PENDING); // loop until the syscall is handled
 #else
-    /* [lab4-ex2]
-     * TODO: implement trap using ecall
-     */
-    FATAL("trap is not implemented");
+    asm("ecall");
 #endif
 }
 
