@@ -18,8 +18,36 @@ int schedule() {
     return next_idx;
 }
 
-#define rr_sleep_begin    schd_attr.longlongs[0]
-#define rr_sleep_quantums schd_attr.ints[15]
+// Mappings
+//
+// Total Bytes: 64
+//
+// ---------------------------------------------------------
+// Bytes        | Stored Value      | schd_attr.longlongs[i]
+// ---------------------------------------------------------
+// 1    -   8   | Arrival Time      | 0
+// 9    -   16  | Stop Time         | 1
+// 17   -   24  | Last Scheduled In | 2
+// 25   -   32  | Total CPU Time    | 3
+// 33   -   40  | Response Time     | 4
+// 41   -   48  | Sleep Begin       | 5
+// ---------------------------------------------------------
+//
+//
+// ---------------------------------------------------------
+// Bytes        | Stored Value      | schd_attr.ints[i]
+// ---------------------------------------------------------
+// 56   -   60  | Sleep Quantums    | 14
+// 61   -   64  | Scheduled Count   | 15
+// ---------------------------------------------------------
+#define arrival_time        schd_attr.longlongs[0]
+#define stop_time           schd_attr.longlongs[1]
+#define last_schd_in        schd_attr.longlongs[2]
+#define total_cpu_time      schd_attr.longlongs[3]
+#define response_time       schd_attr.longlongs[4]
+#define rr_sleep_begin      schd_attr.longlongs[5]
+#define rr_sleep_quantums   schd_attr.ints[14]
+#define schd_count          schd_attr.ints[15]
 
 int round_robin() {
     int next_idx = MAX_NPROCESS;
@@ -91,69 +119,6 @@ void proc_yield() {
     earth->timer_reset(core_in_kernel);
     proc_on_sched_in(curr_pid); // when switching process in to run
 }
-
-
-/* [lab3-ex2]
- * TODO: plan the layout and usage of `schd_attr`.
- *
- *   - You should design and document your own layout.
- *   - The macros below are examples only.
- *   - With such macros, attributes can be accessed as, for example:
- *
- *       proc_set[pid2idx(pid)].arrive_time = earth->gettime();
- *
- * Example mappings:
- *   #define arrive_time   schd_attr.longlongs[0]
- *   #define sched_count  schd_attr.ints[15]
- */
-
-
-
-
-/* [lab3-ex2]
- * TODO:
- * In the following process state–transition callback functions,
- * update `sched_attr` in `struct process` (process.h) to record
- * the information required to compute scheduling metrics.
- *
- * Hints:
- *   - you should locate where each callback is invoked and understand the
- *     exact process state transition it represents.
- *   - Use `earth->gettime()` to obtain the current time.
- *     The returned value has type `unsigned long long` (`ulonglong`).
- *   - remember to initialize/clear `schd_attr` when the process starts to run
- *     for the first time.
- *   - Notice that pid=1 is different from others.
- *     When pid=1 arrives (see grass/init.c and process.c:proc_alloc()),
- *     it will be direclty scheduled by grass layer, not via scheduler.c:schedule().
- * */
-
-/* --------------------------------------
- * state-transition callback functions
- * --------------------------------------
- * */
-
-
-// Mappings
-//
-// Total Bytes: 64
-//
-// ---------------------------------------------------------
-// Bytes        | Stored Value      | schd_attr.longlongs[i]
-// ---------------------------------------------------------
-// 1    -   8   | Arrival Time      | 0
-// 9    -   16  | Stop Time         | 1
-// 17   -   24  | Last Scheduled In | 2
-// 25   -   32  | Total CPU Time    | 3
-// 33   -   40  | Response Time     | 4
-// 64           | Scheduled Count   | -
-// ---------------------------------------------------------
-#define arrival_time    schd_attr.longlongs[0]
-#define stop_time       schd_attr.longlongs[1]
-#define last_schd_in    schd_attr.longlongs[2]
-#define total_cpu_time  schd_attr.longlongs[3]
-#define response_time   schd_attr.longlongs[4]
-#define schd_count      schd_attr.ints[15]
 
 void proc_on_arrive(int pid) {
     int proc_idx = pid2idx(pid);
