@@ -39,21 +39,18 @@ void kernel_entry() {
     asm("csrw mepc, %0" ::"r"(proc_set[curr_proc_idx].mepc));
     memcpy((void*)(EGOS_STACK_TOP - 32 * 4), curr_saved, 32 * 4);
 
-    /* [lab4-ex4]
-     * when resuming an app, the kernel switches privilege level:
-     * it updates mstatus.MPP to select the target mode:
-     * - if curr_pid is a user application, switch to U-mode
-     * - if curr_pid is a system process, switch to M-mode
-     */
-
-    /* TODO: your code here */
+    // Switch to relevant privilige mode
+    uint mstatus, M_MODE = 3, U_MODE = 0;
+    uint PROC_MODE = (curr_proc_idx < GPID_USER_START) ? M_MODE : U_MODE;
+    asm("csrr %0, mstatus" : "=r"(mstatus));
+    mstatus = (mstatus & ~(3 << 11)) | (PROC_MODE << 11);
+    asm("csrw mstatus, %0" ::"r"(mstatus));
 
 } // will return to grass/kernel.s, which finally calls `mret`
 
 #define INTR_ID_SOFT_M  3
 #define INTR_ID_TIMER   7
 #define EXCP_ID_ECALL_U 8
-#define EXCP_ID_ECALL_S 9
 #define EXCP_ID_ECALL_M 11
 
 static void excp_entry(uint id) {
@@ -71,7 +68,7 @@ static void excp_entry(uint id) {
      */
 
     /* TODO: your code here */
-    if (id == EXCP_ID_ECALL_M || id == EXCP_ID_ECALL_U || id == EXCP_ID_ECALL_S) {
+    if (id == EXCP_ID_ECALL_M || id == EXCP_ID_ECALL_U) {
         /* Copy the system call arguments from user space to the kernel. */
         uint syscall_paddr = earth->mmu_translate(curr_pid, SYSCALL_ARG);
         memcpy(&proc_set[curr_proc_idx].syscall,
@@ -79,7 +76,7 @@ static void excp_entry(uint id) {
                sizeof(struct syscall));
         proc_set[curr_proc_idx].syscall.status = PENDING;
 
-        // Advance mepc
+        // Advance mepc to avoid returning to ecall.
         proc_set[curr_proc_idx].mepc += 4;
 
         proc_set_pending(curr_pid);
@@ -87,10 +84,11 @@ static void excp_entry(uint id) {
 
         proc_yield();
     } else {
-        char c;
         if (curr_pid >= GPID_USER_START) {
-            INFO("process %d killed by exception", curr_pid);
-            proc_set[curr_proc_idx].mepc = (uint) (APPS_ENTRY + 0xC);
+            INFO("process %d killed by exception %d", curr_pid, id);
+
+            proc_set[curr_proc_idx].mepc = (uint) (APPS_ENTRY + 0xC); // Address of 'call exit'
+
             return;
         }
 
@@ -104,7 +102,7 @@ static void intr_entry(uint id) {
         char c;
         if (curr_pid >= GPID_USER_START &&
             !earth->tty_input_empty() &&
-            (earth->tty_read(&c), c == 0x03) )
+            (earth->tty_read(&c), c == 0x03))
         {
             INFO("process %d killed by interrupt", curr_pid);
             proc_set[curr_proc_idx].mepc = (uint) (APPS_ENTRY + 0xC);
