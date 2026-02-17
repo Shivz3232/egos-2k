@@ -5,8 +5,9 @@
 # [lab2]: compile with ult
 ENABLE_ULT ?= 1
 # [lab3]: TODO: change "NAIVE" to "MLFQ"
-SCHEDULER=MLFQ
-
+SCHEDULER=NAIVE
+# [lab4]: TODO: change "SOFTINT" to "ECALL"
+SYSCALLFUNC=SOFTINT
 
 QEMU        = qemu-system-riscv32
 

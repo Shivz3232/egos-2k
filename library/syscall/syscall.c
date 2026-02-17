@@ -49,7 +49,8 @@ void sys_recv(int from, int* sender, char* buf, uint size) {
  * as a sleeping process for `quantums` units of time.
  */
 void sys_sleep(uint quantums) {
-    /* TODO: your code here */
-
-    FATAL("sys_sleep is not implemented");
+    sc->type   = SYS_SLEEP;
+    sc->status = PENDING;
+    sc->value[0] = quantums;
+    trap();
 }
