@@ -88,10 +88,7 @@ static void excp_entry(uint id) {
         proc_yield();
     } else {
         char c;
-        if (curr_pid >= GPID_USER_START &&
-            !earth->tty_input_empty() &&
-            (earth->tty_read(&c), c == 0x03))
-        {
+        if (curr_pid >= GPID_USER_START) {
             INFO("process %d killed by exception", curr_pid);
             proc_set[curr_proc_idx].mepc = (uint) (APPS_ENTRY + 0xC);
             return;
