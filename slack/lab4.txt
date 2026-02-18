@@ -1,14 +1,17 @@
-Name:
+Name: Shivu Donmardi Gorva
 NUID:
-GitHub id:
+GitHub id: Shivz3232
 slack hours used: 0
 remaining slack hours: 120
 
 ---
 Collaborators (who you talked to about the lab, what you talked about):
-
+N/A
 
 Source material that you consulted:
-
+- Volume II: RISC-V Privileged Architectures V20211203
+- SiFive FE310-G002 Manual
+- RISC-V Instruction Listings
 
 Other acknowledgments:
+N/A
