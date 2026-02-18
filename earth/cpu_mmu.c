@@ -42,16 +42,9 @@ uint soft_tlb_translate(int pid, uint vaddr);
 void vm_init();
 
 void pmp_init() {
-    /* FIXME: widely open permission; remove this */
-    asm("csrw pmpaddr0,%0" :: "r" (~0UL));
-    asm("csrw pmpcfg0,%0" :: "r"(0x1 << 3 /*A*/
-                                |0x7 /*R/W/X*/
-                                 ));
-
-    /* [lab4-ex5]
-     * TODO: set PMP memory protection */
-    /* Replace the PMP region above with a NAPOT region 0x80200000 - 0x80400000
-     * and set the permission for user mode access as r/w/x. */
+    // NAPOT region 0x80200000 - 0x80400000 r/w/x
+    asm("csrw pmpaddr0, %0" :: "r" ((0x80200000UL >> 2) | 0x3FFFF));
+    asm("csrw pmpcfg0, %0" :: "r" ((0x3 << 3) | 0x7));
 }
 
 
