@@ -14,4 +14,8 @@ Source material that you consulted:
 - RISC-V Instruction Listings
 
 Other acknowledgments:
-N/A
+- I have updated MLFQ to work with SYS_SLEEP.
+- I decided to use a Priority Queue to keep track of multiple sleeping processes.
+- However, the current implementation only works for a single sleeping process, i.e., the scheduler is blocked (as per lab instructions).
+- And I'm yet to figure out managing multiple sleeping processes, by moving them to the background.
+- !!! If any issues are faced using MLFQ please switch to NAIVE scheduler !!!
