@@ -1,8 +1,11 @@
 #include "process.h"
 #include <string.h>
 #include "queue.h"
+#include "heap.h"
 
-#define USER_PID_START 5
+#define USER_PID_START          5
+#define SLEEP_QUEUE_CAPACITY    10
+#define mlfq_wake_up_at         schd_attr.longlongs[5] // <TODO: context leaked>
 
 static struct process* currently_running;
 
@@ -13,7 +16,8 @@ enum process_priority {
     LOW
 };
 
-static struct queue_t **queues;
+static queue_t **queues;
+static heap_t *sleep_queue;
 
 // Helper Functions
 static void enqueue_process(int, enum process_priority);
@@ -26,12 +30,15 @@ static void display_pid(void *);
 /* [lab3-ex3]
  * initialize MLFQ data structures */
 static void mlfq_init() {
-    queues = malloc(sizeof(struct queue_t*) * 3);
+    queues = malloc(sizeof(queue_t*) * 3);
 
     for (int i = 0; i < priorities; i++) {
-        queues[i] = malloc(sizeof(struct queue_t));
+        queues[i] = malloc(sizeof(queue_t));
         queue_init(queues[i]);
     }
+
+    sleep_queue = malloc(sizeof(heap_t));
+    heap_init(sleep_queue, MIN, SLEEP_QUEUE_CAPACITY);
 }
 
 
@@ -58,7 +65,23 @@ static void mlfq_init() {
  *     `proc_set` for code robustness.
  */
 int mlfq() {
-    int currently_running_queue = -1;
+    if (sleep_queue->size > 0) {
+        unsigned long long now = earth->gettime();
+        struct process *p = heap_peek(sleep_queue);
+
+        // printf("%llu, %llu\n", now, p->mlfq_wake_up_at);
+
+        if (now >= p->mlfq_wake_up_at) {
+            p->status = PROC_RUNNABLE;
+
+            heap_remove(sleep_queue);
+
+            currently_running = p;
+            return p->pid;
+        }
+    }
+
+    int queue_of_currently_running = -1;
 
     for (int i = 0; i < priorities; i++) {
         for (int j = 0; j < queues[i]->count; j++) {
@@ -67,7 +90,7 @@ int mlfq() {
             // Skip the currently running process
             if (currently_running != NULL && currently_running->pid == p->pid) {
                 enqueue(queues[i], p);
-                currently_running_queue = i;
+                queue_of_currently_running = i;
                 continue;
             }
 
@@ -82,13 +105,28 @@ int mlfq() {
 
     if (currently_running->status == PROC_RUNNING || currently_running->status == PROC_RUNNABLE) {
         // If returning currently running, remove it from the queue
-        if (currently_running_queue != -1) {
-            if (try_rm_item(queues[currently_running_queue], currently_running) != 1) {
+        if (queue_of_currently_running != -1) {
+            if (try_rm_item(queues[queue_of_currently_running], currently_running) != 1) {
                 INFO("mlfq: warning, failed to remove currently running from queue");
             }
         }
 
         return currently_running->pid;
+    }
+
+    if (sleep_queue->size > 0) {
+        // INFO("mlfq: No process runnable but sleeping process exist, waiting");
+
+        struct process *p = heap_peek(sleep_queue);
+
+        while (p->mlfq_wake_up_at > earth->gettime());
+
+        p->status = PROC_RUNNABLE;
+
+        heap_remove(sleep_queue);
+
+        currently_running = p;
+        return p->pid;
     }
 
     return 0;
@@ -97,7 +135,6 @@ int mlfq() {
 /* [lab3-ex3]
  * TODO: Update the MLFQ-related information for pid. */
 void mlfq_update(int pid, enum state_transition tran, int time_units) {
-    // initalize MLFQ; first called by proc_sys before schedule()
     static int initialized = 0;
     if (!initialized) {
         mlfq_init();
@@ -106,34 +143,44 @@ void mlfq_update(int pid, enum state_transition tran, int time_units) {
         return;
     }
 
-    /* TODO: your code here */
-    if (tran == PROC_ON_ARRIVE) {
-        enqueue_process(pid, HIGH);
-    } else if (tran == PROC_ON_STOP) {
-        if (pid == currently_running->pid) {
-            FATAL("mlfq_update: PROC_ON_STOP for currenlty running process");
-        }
-
-        rm_process(pid);
-        return;
-    } else if (tran == PROC_ON_SCHED_IN) {
-        return;
-    } else if (tran == PROC_ON_SCHED_OUT) {
-        if (currently_running != NULL && currently_running->pid != pid) {
-            FATAL("mlfq_update: cannot schedule out process (%d) other than the currently running (%d)", currently_running->pid);
-        }
-
-        if (pid < USER_PID_START) {
+    switch (tran) {
+        case PROC_ON_ARRIVE:
             enqueue_process(pid, HIGH);
-        } else if (time_units < 1) {
-            enqueue_process(pid, HIGH);
-        } else if (time_units < 2) {
-            enqueue_process(pid, MEDIUM);
-        } else {
-            enqueue_process(pid, LOW);
-        }
-    } else {
-        FATAL("mlfq_update: Received unhandled state transition");
+            break;
+        case PROC_ON_STOP:
+            if (pid == currently_running->pid) {
+                FATAL("mlfq_update: PROC_ON_STOP for currenlty running process");
+            }
+
+            rm_process(pid);
+            break;
+        case PROC_ON_SCHED_IN:
+            break;
+        case PROC_ON_SCHED_OUT:
+            if (currently_running != NULL && currently_running->pid != pid) {
+                FATAL("mlfq_update: cannot schedule out process (%d) other than the currently running (%d)", currently_running->pid);
+            }
+
+            if (currently_running != NULL && currently_running->status == PROC_SLEEPING) break;
+
+            if (pid < USER_PID_START) {
+                enqueue_process(pid, HIGH);
+            } else if (time_units < 1) {
+                enqueue_process(pid, HIGH);
+            } else if (time_units < 2) {
+                enqueue_process(pid, MEDIUM);
+            } else {
+                enqueue_process(pid, LOW);
+            }
+
+            break;
+        case PROC_ON_SLEEP:
+            int idx = pid2idx(pid);
+
+            heap_insert(sleep_queue, &proc_set[idx], proc_set[idx].mlfq_wake_up_at);
+            break;
+        default:
+            FATAL("mlfq_update: Received unhandled state transition");
     }
 }
 
@@ -142,6 +189,10 @@ static void enqueue_process(int pid, enum process_priority priority) {
 
     if (p->status == PROC_UNUSED) {
         INFO("enqueue_process: warning: enqueuing process in status PROC_UNUSED");
+    }
+
+    if (p->pid == 5) {
+        // INFO("warning: enqueing process 5");
     }
 
     enqueue(queues[priority], p);

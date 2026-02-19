@@ -30,14 +30,20 @@ int schedule() {
 // 17   -   24  | Last Scheduled In | 2
 // 25   -   32  | Total CPU Time    | 3
 // 33   -   40  | Response Time     | 4
+// #ifndef MLFQ
 // 41   -   48  | Sleep Begin       | 5
+// #else
+// 41   -   48  | Wake Up At        | 5
+// #endif
 // ---------------------------------------------------------
 //
 //
 // ---------------------------------------------------------
 // Bytes        | Stored Value      | schd_attr.ints[i]
 // ---------------------------------------------------------
+// #ifndef MLFQ
 // 56   -   60  | Sleep Quantums    | 14
+// #endif
 // 61   -   64  | Scheduled Count   | 15
 // ---------------------------------------------------------
 #define arrival_time        schd_attr.longlongs[0]
@@ -45,8 +51,12 @@ int schedule() {
 #define last_schd_in        schd_attr.longlongs[2]
 #define total_cpu_time      schd_attr.longlongs[3]
 #define response_time       schd_attr.longlongs[4]
+
 #define rr_sleep_begin      schd_attr.longlongs[5]
 #define rr_sleep_quantums   schd_attr.ints[14]
+
+#define mlfq_wake_up_at     schd_attr.longlongs[5]
+
 #define schd_count          schd_attr.ints[15]
 
 int round_robin() {
@@ -166,19 +176,12 @@ void proc_on_sched_out(int pid) {
 }
 
 void proc_on_sleep(int pid, int time_units) {
-    /* [lab4-ex1]
-     * (optional) depending on how you implement MLFQ,
-     * you may want to update attributes in PCB to reflect the status
-     */
-
-    /* (optional) TODO: your code here */
-
 #ifndef MLFQ
-    // for round-robin scheduler
     proc_set[pid2idx(pid)].rr_sleep_begin = earth->gettime();
     proc_set[pid2idx(pid)].rr_sleep_quantums = time_units;
 #else
-    // for MLFQ
+    proc_set[pid2idx(pid)].mlfq_wake_up_at = earth->gettime() + time_units * QUANTUM;
+
     mlfq_update(pid, PROC_ON_SLEEP, time_units);
 #endif
 }
