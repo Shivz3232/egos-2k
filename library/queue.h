@@ -102,8 +102,7 @@ void *dequeue(queue_t *q) {
 
 // check if the "target" is in the queue "q"
 int in_queue(queue_t *q, void *target) {
-    /* TODO: your code here */
-    return 0;
+    FATAL("in_queue: not implemented");
 }
 
 // try to remove the "target" from the queue "q",
@@ -150,7 +149,7 @@ int try_rm_item(queue_t *q, void *target) {
 // remove the "target" from the queue "q",
 // the target must be in the queue; otherwise, there is an error
 void rm_item(queue_t *q, void *target) {
-    /* TODO: your code here */
+    FATAL("in_queue: not implemented");
 }
 
 // print the queue with whatever information you think is useful
@@ -166,32 +165,4 @@ void dump_queue(queue_t *q, void (*consumer)(void *)) {
     for (struct node_t *cur = q->head; cur != NULL; cur = cur->next) {
         (*consumer)(cur->item);
     }
-}
-
-/* [lab3-ex3]
- * the following functions can be useful for your MLFQ.
- */
-
-// check if the "target" is in the queue "q"
-int in_queue(queue_t *q, void *target) {
-    /* TODO: your code here */
-    return 0;
-}
-
-// try to remove the "target" from the queue "q",
-// but the target may or may not in the queue.
-int try_rm_item(queue_t *q, void *target) {
-    /* TODO: your code here */
-    return 0;
-}
-
-// remove the "target" from the queue "q",
-// the target must be in the queue; otherwise, there is an error
-void rm_item(queue_t *q, void *target) {
-    /* TODO: your code here */
-}
-
-// print the queue with whatever information you think is useful
-void dump_queue(queue_t *q) {
-    /* TODO: your code here */
 }
