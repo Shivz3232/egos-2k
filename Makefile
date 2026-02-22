@@ -9,7 +9,7 @@ SCHEDULER=NAIVE
 # [lab4]: TODO: change "SOFTINT" to "ECALL"
 SYSCALLFUNC=ECALL
 # [lab5]: TODO: change  "VMOFF" to "VMON"
-IFVM=VMOFF
+IFVM=VMON
 
 QEMU        = qemu-system-riscv32
 

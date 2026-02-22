@@ -41,7 +41,8 @@ void kernel_entry() {
 
     // Switch to relevant privilige mode
     uint mstatus, M_MODE = 3, U_MODE = 0;
-    uint PROC_MODE = (curr_proc_idx < GPID_USER_START) ? M_MODE : U_MODE;
+    //uint PROC_MODE = (curr_proc_idx < GPID_USER_START) ? M_MODE : U_MODE;
+    uint PROC_MODE = U_MODE;
     asm("csrr %0, mstatus" : "=r"(mstatus));
     mstatus = (mstatus & ~(3 << 11)) | (PROC_MODE << 11);
     asm("csrw mstatus, %0" ::"r"(mstatus));

@@ -18,12 +18,26 @@
 
 #define FLAG_NEXT_LEVEL 0x1
 
+#define PTE_V 0x1
+#define PTE_R 0x1 << 1
+#define PTE_W 0x1 << 2
+#define PTE_X 0x1 << 3
+#define PTE_U 0x1 << 4
+#define PTE_G 0x1 << 5
+#define PTE_A 0x1 << 6
+#define PTE_D 0x1 << 7
+
 /* Interface to allocate/free a physical page (from mem_alloc.c) */
 void* pmalloc(int clear_page);
 void  pfree(void *paddr);
 int   num_free_pages();
 
 /* a mapping from pid to page table root */
+// Root node size is equal to PAGE_SIZE, i.e., 4 KB
+// Root node contains PTE
+// Each PTE is 4 B (32-bits)
+// Thus Root contains 4 KB / 4 B = 1024 PTE
+// Root[x] given x'th PTE
 static uint* pid_to_pagetable_base[MAX_NPROCESS+1];
 
 void fence() {
@@ -40,6 +54,9 @@ void fence() {
  *      PA [addr, addr + npages * PAGE_SIZE)
  * with permission bits specified by `flag`.
  */
+//  Here addr is a Physical address.
+// add[31:10] - 22 bits - Represent the 34-bit Physical page number
+// add[9:0] - 10 bits - Represent the Offset
 void setup_identity_region(int pid, uint addr, int npages, uint flag) {
     ASSERT(npages <= 1024, "npages is larger than 1024");
     ASSERT((addr & 0xFFF) == 0, "addr is not 4K aligned");
@@ -48,15 +65,16 @@ void setup_identity_region(int pid, uint addr, int npages, uint flag) {
     ASSERT(root != NULL, "pagetable root is NULL");
 
     /* Setup the entry in the root page table */
-    int l1_idx = addr >> 22;
+    int l1_idx = addr >> 22; // 10 bits
+    // l2_pa is the physical adress of the page in second level
     uint* l2_pa = 0;
     if (root[l1_idx] == 0) { // if L1 PTE doesn't exist
         /* Allocate the L2 page table page */
         l2_pa = pmalloc(1);
         uint ppn = ((uint)l2_pa >> 12);
-        root[l1_idx] =  (ppn << 10) | FLAG_NEXT_LEVEL;
+        root[l1_idx] = (ppn << 10) | FLAG_NEXT_LEVEL;
     } else {  // if L1 PTE exists
-        ASSERT(root[l1_idx] & FLAG_NEXT_LEVEL, "invalide l1 PTE");
+        ASSERT(root[l1_idx] & FLAG_NEXT_LEVEL, "invalid l1 PTE");
         l2_pa = (void*) ((root[l1_idx] << 2) & ~0xfff);
     }
 
@@ -86,15 +104,45 @@ void setup_identity_region(int pid, uint addr, int npages, uint flag) {
 uint* walk(uint* root, uint va, int alloc) {
     ASSERT(root != NULL, "root is null");
 
-    /* TODO: your code here */
-    uint *l2_pte = NULL;
+    uint l1_idx = (va >> 22) & 0x3FF;
+    uint *l2_pa;
 
+    if (root[l1_idx] == 0) {
+        if (!alloc) FATAL("walk: intermediate page table doesn't exist and alloc is zero");
 
-    return l2_pte;
+        l2_pa = pmalloc(1); // 34-bit address
+
+        uint ppn = ((uint)l2_pa >> 12); // 22 bits
+        root[l1_idx] = (ppn << 10) | PTE_V;
+    } else {
+        ASSERT(root[l1_idx] & PTE_V, "invalide l1 PTE");
+
+        uint ppn = root[l1_idx] >> 10;
+        l2_pa = (uint*)(ppn << 12);
+    }
+
+    uint l2_idx = (va >> 12) & 0x3FF;
+
+    return &l2_pa[l2_idx];
 }
 
+static uint generate_flag(uint d, uint a, uint g, uint u,
+                            uint x, uint w, uint r, uint v) {
+    uint flag = 0;
 
-/* mapping a virtual page to a physical page for pid */
+    if (v) flag |= PTE_V;
+    if (r) flag |= PTE_R;
+    if (w) flag |= PTE_W;
+    if (x) flag |= PTE_X;
+    if (u) flag |= PTE_U;
+    if (g) flag |= PTE_G;
+    if (a) flag |= PTE_A;
+    if (d) flag |= PTE_D;
+
+    return flag;
+}
+
+/* mapping a physical page to a virtual page for pid */
 void page_table_map(int pid, uint vpage_no, uint ppage_id) {
     ASSERT(pid > 0 && pid <= MAX_NPROCESS, "pid is illegal");
     // calculate the virtual address and physical address
@@ -145,8 +193,26 @@ void page_table_map(int pid, uint vpage_no, uint ppage_id) {
      */
 
     /* TODO: your code here */
-    FATAL("page_table_map is not implemented.");
+    if (root == NULL) {
 
+        root = pmalloc(1);
+        pid_to_pagetable_base[pid] = root;
+
+        if (pid < USER_PID_START) {
+            setup_identity_region(pid, RAM_START,       512, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, APPS_PAGES_BASE, 1024, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, CLINT_BASE,      16, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, UART_BASE,       1, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, SDHCI_BASE,      1, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, FLASH_ROM_BASE,  1024, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, SHELL_WORK_DIR,  1, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
+        } else {
+            setup_identity_region(pid, SHELL_WORK_DIR,  1, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
+        }
+    }
+
+    uint *l2_pte = walk(root, va, 1);
+    *l2_pte = ((pa >> 12) << 10) | generate_flag(0, 0, 0, 1, 1, 1, 1, 1);
 }
 
 
@@ -160,8 +226,11 @@ void page_table_switch(int pid) {
     /* ensure all updates to page table are settled */
     fence();
 
-    /* TODO: your code here */
-    FATAL("page_table_switch is not implemented.");
+    uint ppn = ((uint)pid_to_pagetable_base[pid]) >> 12;
+
+    uint satp = (1U << 31) | ppn;   // MODE=1, ASID=0
+
+    asm volatile("csrw satp, %0" :: "r"(satp));
 
     /* wait flushing TLB entries */
     fence();
@@ -200,7 +269,7 @@ void page_table_free(int pid) {
      * Note:
      * - Use pfree() to release pages.
      * - Do not free shared pages that were not allocated by your implementation.
-     * - Use num_free_pages() to see number of ree pages, which is helpful to
+     * - Use num_free_pages() to see number of free pages, which is helpful to
      *   check memory leakage
      */
 
@@ -220,4 +289,3 @@ void vm_init() {
     earth->mmu_switch = page_table_switch;
     earth->mmu_translate = page_table_translate;
 }
-
