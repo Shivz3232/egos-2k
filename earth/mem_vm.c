@@ -70,20 +70,6 @@ void setup_identity_region(int pid, uint addr, int npages, uint flag) {
     /* Setup the entry in the root page table */
     int l1_idx = addr >> 22;
 
-    if (addr == APPS_ENTRY) {
-        printf("SIR: root: 0x%x\n", root);
-        printf("SIR: va: 0x%x\n", addr);
-
-        printf("SIR: l1_idx: %d\n", l1_idx);
-        printf("SIR: &root[l1_idx]: 0x%x\n", &root[l1_idx]);
-        printf("SIR: root[l1_idx]: 0x%x\n", root[l1_idx]);
-
-        // printf("l2_pte addr: 0x%x\n", l2_pte);
-        // printf("l2_pte value: 0x%x\n", *l2_pte);
-
-        // printf("ppn: 0x%x, offset: 0x%x, pa_base: 0x%x\n", ppn, offset, pa_base);
-    }
-
     uint* l2_pa = 0;
     if (root[l1_idx] == 0) { // if L1 PTE doesn't exist
         /* Allocate the L2 page table page */
@@ -103,12 +89,6 @@ void setup_identity_region(int pid, uint addr, int npages, uint flag) {
 
         uint pa = addr + i * PAGE_SIZE;
         uint ppn = pa >> 12;
-
-        if (addr == APPS_ENTRY && i == 0) {
-            printf("SIR: l2_pte addr: 0x%x\n", &l2_pa[l2_idx + i]);
-            printf("SIR: l2_pte value: 0x%x\n", l2_pa[l2_idx + i]);
-            printf("SIR: ppn: 0x%x, offset: 0x%x, pa_base: 0x%x\n", ppn, 0, pa);
-        }
 
         l2_pa[l2_idx + i] = (ppn << 10) | flag;
     }
@@ -256,23 +236,11 @@ void page_table_switch(int pid) {
 uint page_table_translate(int pid, uint va) {
     uint *root = pid_to_pagetable_base[pid];
 
-    printf("root: 0x%x\n", root);
-    printf("va: 0x%x\n", va);
-
-    uint l1_idx = va >> 22;
-    printf("l1_idx: %d\n", l1_idx);
-    printf("&root[l1_idx]: 0x%x\n", &root[l1_idx]);
-    printf("root[l1_idx]: 0x%x\n", root[l1_idx]);
-
     uint *l2_pte = walk(root, va, 0);
-    printf("l2_pte addr: 0x%x\n", l2_pte);
-    printf("l2_pte value: 0x%x\n", *l2_pte);
 
     uint ppn = *l2_pte >> 10;
     uint offset = va & 0xFFF;
     uint pa_base = ppn << 12;
-
-    printf("ppn: 0x%x, offset: 0x%x, pa_base: 0x%x\n", ppn, offset, pa_base);
 
     return pa_base | offset;
 }
