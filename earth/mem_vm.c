@@ -34,6 +34,7 @@ int   num_free_pages();
 
 // Helper Functions
 static uint generate_flag();
+void recursive_page_table_free();
 
 /* a mapping from pid to page table root */
 // Root node size is equal to PAGE_SIZE, i.e., 4 KB
@@ -271,7 +272,36 @@ void page_table_free(int pid) {
      */
 
     /* TODO: your code here */
-    FATAL("page_table_free is not implemented.");
+    uint *root = pid_to_pagetable_base[pid];
+    ASSERT(root != NULL, "root is null");
+
+    recursive_page_table_free(root);
+
+    pfree(root);
+
+    pid_to_pagetable_base[pid] = 0;
+}
+
+void recursive_page_table_free(uint *page_address) {
+    for (int i = 0; i < 1024; i++) {
+        uint pte = page_address[i];
+
+        if (pte != 0) {
+            if ((pte & 0xE) != 0) { // Leaf
+                uint ppn = pte >> 10;
+                uint *pa = (uint*)(ppn << 12);
+
+                if ((uint)pa >= APPS_PAGES_BASE) pfree(pa);
+            } else {
+                uint *next_page_address = (uint*)((pte >> 10) << 12);
+                recursive_page_table_free(next_page_address);
+
+                pfree(next_page_address);
+            }
+
+            page_address[i] = 0;
+        }
+    }
 }
 
 
