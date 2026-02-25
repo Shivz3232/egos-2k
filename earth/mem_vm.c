@@ -65,27 +65,46 @@ void setup_identity_region(int pid, uint addr, int npages, uint flag) {
     ASSERT(root != NULL, "pagetable root is NULL");
 
     /* Setup the entry in the root page table */
-    int l1_idx = addr >> 22; // 10 bits
-    // l2_pa is the physical adress of the page in second level
+    int l1_idx = addr >> 22;
     uint* l2_pa = 0;
     if (root[l1_idx] == 0) { // if L1 PTE doesn't exist
         /* Allocate the L2 page table page */
         l2_pa = pmalloc(1);
         uint ppn = ((uint)l2_pa >> 12);
-        root[l1_idx] = (ppn << 10) | FLAG_NEXT_LEVEL;
+        root[l1_idx] =  (ppn << 10) | FLAG_NEXT_LEVEL;
     } else {  // if L1 PTE exists
-        ASSERT(root[l1_idx] & FLAG_NEXT_LEVEL, "invalid l1 PTE");
-        l2_pa = (void*) ((root[l1_idx] << 2) & ~0xfff);
+        ASSERT(root[l1_idx] & FLAG_NEXT_LEVEL, "invalide l1 PTE");
+        uint ppn = root[l1_idx] >> 10;
+        l2_pa = (uint*)(ppn << 12);
     }
 
     /* Setup the PTE in the L2 page table page */
     uint l2_idx = (addr >> 12) & 0x3FF;
     for (uint i = 0; i < npages; i++) {
         ASSERT(l2_pa[l2_idx + i] == 0, "identity region: non-empty l2 PTE");
-        l2_pa[l2_idx + i] = ((addr + i * PAGE_SIZE) >> 2) | flag;
+
+        uint pa = addr + i * PAGE_SIZE;
+        uint ppn = pa >> 12;
+
+        l2_pa[l2_idx + i] = (ppn << 10) | flag;
     }
 }
 
+static uint generate_flag(uint d, uint a, uint g, uint u,
+                            uint x, uint w, uint r, uint v) {
+    uint flag = 0;
+
+    if (v) flag |= PTE_V;
+    if (r) flag |= PTE_R;
+    if (w) flag |= PTE_W;
+    if (x) flag |= PTE_X;
+    if (u) flag |= PTE_U;
+    if (g) flag |= PTE_G;
+    if (a) flag |= PTE_A;
+    if (d) flag |= PTE_D;
+
+    return flag;
+}
 
 /* [lab5-ex2]
  * Walk the page table rooted at `root` to translate virtual address `va`,
@@ -104,8 +123,8 @@ void setup_identity_region(int pid, uint addr, int npages, uint flag) {
 uint* walk(uint* root, uint va, int alloc) {
     ASSERT(root != NULL, "root is null");
 
-    uint l1_idx = (va >> 22) & 0x3FF;
-    uint *l2_pa;
+    uint l1_idx = va >> 22;
+    uint *l2_pa = 0;
 
     if (root[l1_idx] == 0) {
         if (!alloc) FATAL("walk: intermediate page table doesn't exist and alloc is zero");
@@ -115,31 +134,19 @@ uint* walk(uint* root, uint va, int alloc) {
         uint ppn = ((uint)l2_pa >> 12); // 22 bits
         root[l1_idx] = (ppn << 10) | PTE_V;
     } else {
-        ASSERT(root[l1_idx] & PTE_V, "invalide l1 PTE");
+        ASSERT(root[l1_idx] & PTE_V, "invalid l1 PTE");
+        root[l1_idx] |= PTE_A;
 
-        uint ppn = root[l1_idx] >> 10;
+        uint l1_pte = root[l1_idx];
+
+        l1_pte |= PTE_A;
+
+        uint ppn = l1_pte >> 10;
         l2_pa = (uint*)(ppn << 12);
     }
 
     uint l2_idx = (va >> 12) & 0x3FF;
-
     return &l2_pa[l2_idx];
-}
-
-static uint generate_flag(uint d, uint a, uint g, uint u,
-                            uint x, uint w, uint r, uint v) {
-    uint flag = 0;
-
-    if (v) flag |= PTE_V;
-    if (r) flag |= PTE_R;
-    if (w) flag |= PTE_W;
-    if (x) flag |= PTE_X;
-    if (u) flag |= PTE_U;
-    if (g) flag |= PTE_G;
-    if (a) flag |= PTE_A;
-    if (d) flag |= PTE_D;
-
-    return flag;
 }
 
 /* mapping a physical page to a virtual page for pid */
@@ -194,20 +201,19 @@ void page_table_map(int pid, uint vpage_no, uint ppage_id) {
 
     /* TODO: your code here */
     if (root == NULL) {
-
         root = pmalloc(1);
         pid_to_pagetable_base[pid] = root;
 
         if (pid < USER_PID_START) {
-            setup_identity_region(pid, RAM_START,       512, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
-            setup_identity_region(pid, APPS_PAGES_BASE, 1024, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
-            setup_identity_region(pid, CLINT_BASE,      16, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
-            setup_identity_region(pid, UART_BASE,       1, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
-            setup_identity_region(pid, SDHCI_BASE,      1, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
-            setup_identity_region(pid, FLASH_ROM_BASE,  1024, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
-            setup_identity_region(pid, SHELL_WORK_DIR,  1, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, RAM_START,       512, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, APPS_PAGES_BASE, 1024, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, CLINT_BASE,      16, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, UART_BASE,       1, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, SDHCI_BASE,      1, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, FLASH_ROM_BASE,  1024, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, SHELL_WORK_DIR,  1, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
         } else {
-            setup_identity_region(pid, SHELL_WORK_DIR,  1, generate_flag(0, 0, 0, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, SHELL_WORK_DIR,  1, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
         }
     }
 
@@ -223,13 +229,13 @@ void page_table_map(int pid, uint vpage_no, uint ppage_id) {
  */
 void page_table_switch(int pid) {
     ASSERT(pid > 0 && pid <= MAX_NPROCESS, "pid is invalid");
+
     /* ensure all updates to page table are settled */
     fence();
 
     uint ppn = ((uint)pid_to_pagetable_base[pid]) >> 12;
 
-    uint satp = (1U << 31) | ppn;   // MODE=1, ASID=0
-
+    uint satp = (1U << 31) | ppn;
     asm volatile("csrw satp, %0" :: "r"(satp));
 
     /* wait flushing TLB entries */
@@ -241,10 +247,22 @@ void page_table_switch(int pid) {
  * and return the resulting physical address.
  */
 uint page_table_translate(int pid, uint va) {
+    ASSERT(pid > 0 && pid <= MAX_NPROCESS, "pid is invalid");
 
-    /* TODO: your code here */
-    FATAL("page_table_translate is not implemented.");
-    return 0;
+    uint *l2_pte = walk(pid_to_pagetable_base[pid], va, 0);
+    ASSERT(l2_pte != NULL, "walk failed");
+    ASSERT((*l2_pte & 0xE) != 0, "not a leaf PTE");
+
+    *l2_pte |= PTE_A;
+
+    uint ppn = *l2_pte >> 10;
+
+    // Since our memory is just 8 MB, upper 2 bits will never be set, hence, lossing them doesn't matter.
+    uint pa_base = ppn << 12;
+
+    uint offset = va & 0xFFF;
+
+    return pa_base | offset;
 }
 
 
