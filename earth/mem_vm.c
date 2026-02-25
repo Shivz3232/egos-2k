@@ -32,6 +32,9 @@ void* pmalloc(int clear_page);
 void  pfree(void *paddr);
 int   num_free_pages();
 
+// Helper Functions
+static uint generate_flag();
+
 /* a mapping from pid to page table root */
 // Root node size is equal to PAGE_SIZE, i.e., 4 KB
 // Root node contains PTE
@@ -66,6 +69,21 @@ void setup_identity_region(int pid, uint addr, int npages, uint flag) {
 
     /* Setup the entry in the root page table */
     int l1_idx = addr >> 22;
+
+    if (addr == APPS_ENTRY) {
+        printf("SIR: root: 0x%x\n", root);
+        printf("SIR: va: 0x%x\n", addr);
+
+        printf("SIR: l1_idx: %d\n", l1_idx);
+        printf("SIR: &root[l1_idx]: 0x%x\n", &root[l1_idx]);
+        printf("SIR: root[l1_idx]: 0x%x\n", root[l1_idx]);
+
+        // printf("l2_pte addr: 0x%x\n", l2_pte);
+        // printf("l2_pte value: 0x%x\n", *l2_pte);
+
+        // printf("ppn: 0x%x, offset: 0x%x, pa_base: 0x%x\n", ppn, offset, pa_base);
+    }
+
     uint* l2_pa = 0;
     if (root[l1_idx] == 0) { // if L1 PTE doesn't exist
         /* Allocate the L2 page table page */
@@ -86,24 +104,14 @@ void setup_identity_region(int pid, uint addr, int npages, uint flag) {
         uint pa = addr + i * PAGE_SIZE;
         uint ppn = pa >> 12;
 
+        if (addr == APPS_ENTRY && i == 0) {
+            printf("SIR: l2_pte addr: 0x%x\n", &l2_pa[l2_idx + i]);
+            printf("SIR: l2_pte value: 0x%x\n", l2_pa[l2_idx + i]);
+            printf("SIR: ppn: 0x%x, offset: 0x%x, pa_base: 0x%x\n", ppn, 0, pa);
+        }
+
         l2_pa[l2_idx + i] = (ppn << 10) | flag;
     }
-}
-
-static uint generate_flag(uint d, uint a, uint g, uint u,
-                            uint x, uint w, uint r, uint v) {
-    uint flag = 0;
-
-    if (v) flag |= PTE_V;
-    if (r) flag |= PTE_R;
-    if (w) flag |= PTE_W;
-    if (x) flag |= PTE_X;
-    if (u) flag |= PTE_U;
-    if (g) flag |= PTE_G;
-    if (a) flag |= PTE_A;
-    if (d) flag |= PTE_D;
-
-    return flag;
 }
 
 /* [lab5-ex2]
@@ -135,11 +143,9 @@ uint* walk(uint* root, uint va, int alloc) {
         root[l1_idx] = (ppn << 10) | PTE_V;
     } else {
         ASSERT(root[l1_idx] & PTE_V, "invalid l1 PTE");
-        root[l1_idx] |= PTE_A;
+        // root[l1_idx] |= PTE_A; THIS WAS THE ISSUE!!!!!!!!!!!!!!!!!!!!!!!
 
         uint l1_pte = root[l1_idx];
-
-        l1_pte |= PTE_A;
 
         uint ppn = l1_pte >> 10;
         l2_pa = (uint*)(ppn << 12);
@@ -206,12 +212,13 @@ void page_table_map(int pid, uint vpage_no, uint ppage_id) {
 
         if (pid < USER_PID_START) {
             setup_identity_region(pid, RAM_START,       512, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, APPS_ENTRY,      512, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
             setup_identity_region(pid, APPS_PAGES_BASE, 1024, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
             setup_identity_region(pid, CLINT_BASE,      16, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
             setup_identity_region(pid, UART_BASE,       1, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
             setup_identity_region(pid, SDHCI_BASE,      1, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
             setup_identity_region(pid, FLASH_ROM_BASE,  1024, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
-            setup_identity_region(pid, SHELL_WORK_DIR,  1, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
+            // setup_identity_region(pid, SHELL_WORK_DIR,  1, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
         } else {
             setup_identity_region(pid, SHELL_WORK_DIR,  1, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
         }
@@ -247,20 +254,25 @@ void page_table_switch(int pid) {
  * and return the resulting physical address.
  */
 uint page_table_translate(int pid, uint va) {
-    ASSERT(pid > 0 && pid <= MAX_NPROCESS, "pid is invalid");
+    uint *root = pid_to_pagetable_base[pid];
 
-    uint *l2_pte = walk(pid_to_pagetable_base[pid], va, 0);
-    ASSERT(l2_pte != NULL, "walk failed");
-    ASSERT((*l2_pte & 0xE) != 0, "not a leaf PTE");
+    printf("root: 0x%x\n", root);
+    printf("va: 0x%x\n", va);
 
-    *l2_pte |= PTE_A;
+    uint l1_idx = va >> 22;
+    printf("l1_idx: %d\n", l1_idx);
+    printf("&root[l1_idx]: 0x%x\n", &root[l1_idx]);
+    printf("root[l1_idx]: 0x%x\n", root[l1_idx]);
+
+    uint *l2_pte = walk(root, va, 0);
+    printf("l2_pte addr: 0x%x\n", l2_pte);
+    printf("l2_pte value: 0x%x\n", *l2_pte);
 
     uint ppn = *l2_pte >> 10;
-
-    // Since our memory is just 8 MB, upper 2 bits will never be set, hence, lossing them doesn't matter.
+    uint offset = va & 0xFFF;
     uint pa_base = ppn << 12;
 
-    uint offset = va & 0xFFF;
+    printf("ppn: 0x%x, offset: 0x%x, pa_base: 0x%x\n", ppn, offset, pa_base);
 
     return pa_base | offset;
 }
@@ -306,4 +318,20 @@ void vm_init() {
     earth->mmu_free = page_table_free;
     earth->mmu_switch = page_table_switch;
     earth->mmu_translate = page_table_translate;
+}
+
+static uint generate_flag(uint d, uint a, uint g, uint u,
+                            uint x, uint w, uint r, uint v) {
+    uint flag = 0;
+
+    if (v) flag |= PTE_V;
+    if (r) flag |= PTE_R;
+    if (w) flag |= PTE_W;
+    if (x) flag |= PTE_X;
+    if (u) flag |= PTE_U;
+    if (g) flag |= PTE_G;
+    if (a) flag |= PTE_A;
+    if (d) flag |= PTE_D;
+
+    return flag;
 }
