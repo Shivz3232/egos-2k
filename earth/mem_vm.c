@@ -192,13 +192,12 @@ void page_table_map(int pid, uint vpage_no, uint ppage_id) {
 
         if (pid < USER_PID_START) {
             setup_identity_region(pid, RAM_START,       512, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
-            setup_identity_region(pid, APPS_ENTRY,      512, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
             setup_identity_region(pid, APPS_PAGES_BASE, 1024, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
             setup_identity_region(pid, CLINT_BASE,      16, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
             setup_identity_region(pid, UART_BASE,       1, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
             setup_identity_region(pid, SDHCI_BASE,      1, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
             setup_identity_region(pid, FLASH_ROM_BASE,  1024, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
-            // setup_identity_region(pid, SHELL_WORK_DIR,  1, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
+            setup_identity_region(pid, SHELL_WORK_DIR,  1, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
         } else {
             setup_identity_region(pid, SHELL_WORK_DIR,  1, generate_flag(0, 0, 1, 1, 1, 1, 1, 1));
         }
