@@ -55,6 +55,14 @@ void proc_try_syscall(struct process* proc) {
     case SYS_SEND:
         proc_try_send(proc);
         break;
+    case SYS_SLEEP:
+        {
+            proc_sleep(proc->pid, proc->syscall.value[0]);
+
+            struct syscall *sc = (void*) earth->mmu_translate(proc->pid, SYSCALL_ARG);
+            sc->status = DONE;
+        }
+        break;
     default:
         FATAL("proc_try_syscall: unknown syscall type=%d", proc->syscall.type);
     }

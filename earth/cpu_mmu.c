@@ -39,16 +39,29 @@ void soft_tlb_switch(int pid);
 uint soft_tlb_translate(int pid, uint vaddr);
 
 /* defined in mem_vm.c */
-void pmp_init();
 void vm_init();
+
+void pmp_init() {
+    // NAPOT region 0x80200000 - 0x80400000 r/w/x
+    asm("csrw pmpaddr0, %0" :: "r" ((0x80200000UL >> 2) | 0x3FFFF));
+    asm("csrw pmpcfg0, %0" :: "r" ((0x3 << 3) | 0x7));
+}
+
 
 void mmu_init() {
     earth->mmu_alloc       = mmu_alloc;
     earth->mmu_flush_cache = flush_cache;
 
+#ifndef VMON
     earth->translation   = SOFT_TLB;
     earth->mmu_free      = soft_tlb_free;
     earth->mmu_map       = soft_tlb_map;
     earth->mmu_switch    = soft_tlb_switch;
     earth->mmu_translate = soft_tlb_translate;
+
+    pmp_init();
+#else
+    earth->translation   = PAGE_TABLE;
+    vm_init();
+#endif
 }
